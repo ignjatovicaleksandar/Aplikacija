@@ -1,0 +1,55 @@
+﻿@page "/"
+@using BL
+@using DL.Models
+@rendermode InteractiveServer
+@inject NavigationManager NavigationManager;
+@inject RentalService RentalService;
+<h3>RentHub</h3>
+<a href="/add" class="btn btn-primary">Add Rental</a>
+
+<button class="btn btn-secondary" @onclick="() => rentals = RentalService.GetAllRentals()">Sve</button>
+<button class="btn btn-secondary" @onclick="() => rentals = RentalService.GetTop3()">Top 3</button>
+<button class="btn btn-secondary" @onclick="() => rentals = RentalService.GetLongerThan(7)">Duže od 7 dana</button>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Customer</th>
+            <th>Car Model</th>
+            <th>Start Date</th>
+            <th>Days</th>
+            <th>Price Per Day</th>
+            <th>Total</th>
+            <th>Obrisi</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var rental in rentals)
+        {
+            <tr>
+                <td>@rental.Customer</td>
+                <td>@rental.CarModel</td>
+                <td>@rental.StartDate.ToString("dd.MM.yyyy.")</td>
+                <td>@rental.Days</td>
+                <td>@(rental.PricePerDay == 0 ? "besplatno" : $"{rental.PricePerDay:N0} din")</td>
+                <td>@RentalService.CalculateTotal(rental).ToString("C")</td>
+                <td><button class="btn btn-danger" @onclick="() => DeleteRental(rental.IdRental)">Obrisi</button></td>
+            </tr>
+        }
+    </tbody>
+</table>
+<p>Ukupno: @rentals.Count</p>
+@code {
+    List<Rental> rentals = new List<Rental>();
+
+    protected override void OnInitialized()
+    {
+        rentals = RentalService.GetAllRentals();
+    }
+    private void DeleteRental(int rentalId)
+    {
+        RentalService.DeleteRental(rentalId);
+        OnInitialized();
+    }
+
+}
