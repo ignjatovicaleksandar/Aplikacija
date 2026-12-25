@@ -1,0 +1,232 @@
+1.Blazor web app , sql server object explorer - > Database -> Create database -> Tables -> Add new table
+key-> IDENTITY (1,1) pre primery key . U root -> Aplikacija new txt file baza.txt paste . Update
+
+2.Na solution Add new project Class library -> U njemu new folder Models -> Add class sa svojsvima kolona tabele
+prop + tab za sve kolone
+Repositorium u DL ne u Models New Class -> sqlconnection string  ->         const string _connectionString = "";
+U Bazu RentHubDB properties ConnectionString nalepiti u navodnike
+zatim metode za GetAll u using(SqlConnection ctrl + . i install package 7.0.1 MicrosoftDataSqlClient i posle ih iskoristi
+i tako sve metode
+
+3.BusinesLayer
+Dodajemo new class 
+ private readonly RentalRepository _rentalRepository;
+
+        public RentalService(RentalRepository rentalRepository)
+        {
+            _rentalRepository = rentalRepository;
+        }
+ctrl + . add reference to DL
+
+i pravimo metode ako trazi da nije prazan string i nesto grana vezbe-07 BL UserService ima validate
+
+4.Program.cs , vezbe-07 webApi program cs
+dodati builder services i 
+u components -> pages -> razor component
+dodati na vrh ono sve i povezati sa business layer povezujemo sa DL ono sto je u Models
+zove ono iz rental services getallrentals
+dodajemo u code dodajemo table
+
+u database tables nasu tabelu idemo view data
+
+u pages isto dodati blazor ono Add vezbe 07  pages products.razor div iskopirati
+
+na kraju izmeniti web app components layout NavMenu umesto counter renthub i ime dole Rental Hub
+
+
+DODATNO:
+
+1. Filter
+
+Traži se: Metoda koja vraća tri najskuplja iznajmljivanja i metoda koja vraća samo ona duža od prosleđenog broja dana.
+
+BL → RentalService.cs, ispod metode GetAllRentals:
+
+csharp
+public List<Rental> GetTop3()
+{
+    return _rentalRepository.GetAll()
+        .OrderByDescending(r => r.PricePerDay).Take(3).ToList();
+}
+
+public List<Rental> GetLongerThan(int days)
+{
+    return _rentalRepository.GetAll().Where(r => r.Days > days).ToList();
+}
+
+WEB → RentHub.razor, između <a href="/add"...> i <table>:
+
+razor
+<button class="btn btn-secondary" @onclick="() => rentals = RentalService.GetAllRentals()">Sve</button>
+<button class="btn btn-secondary" @onclick="() => rentals = RentalService.GetTop3()">Top 3</button>
+<button class="btn btn-secondary" @onclick="() => rentals = RentalService.GetLongerThan(7)">Duže od 7 dana</button>
+
+DL: ništa.
+
+
+2. Provera i poruka o grešci
+
+Traži se: Pre upisa proveriti podatke, a poruku prikazati na stranici.
+
+BL → RentalService.cs, zameni celu metodu AddRental:
+
+csharp
+public bool AddRental(Rental rental)
+{
+    if (string.IsNullOrWhiteSpace(rental.Customer))
+        throw new ArgumentException("Kupac je obavezan");
+    if (string.IsNullOrWhiteSpace(rental.CarModel))
+        throw new ArgumentException("Automobil je obavezan");
+    if (rental.PricePerDay < 0)
+        throw new ArgumentException("Cena ne može biti negativna");
+
+    return _rentalRepository.Insert(rental);
+}
+
+WEB → Add.razor, tri izmene:
+
+Ispod <h3>Add</h3>:
+
+razor
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+Odmah ispod @code {:
+
+csharp
+private string? errorMessage;
+
+Tvoj catch sa komentarom zameni ovim:
+
+csharp
+catch (Exception ex)
+{
+    errorMessage = ex.Message;
+}
+
+DL: ništa.
+
+3. Dugme za status
+
+Traži se: Pored svakog reda prikazati status i dugme koje ga menja.
+
+BAZA → New Query:
+
+sql
+ALTER TABLE Rentals ADD Status BIT NOT NULL DEFAULT 0;
+
+DL → Rental.cs, ispod PricePerDay:
+
+csharp
+public bool Status { get; set; }
+
+DL → RentalRepository.cs, u GetAll, iznad rentals.Add(rental);:
+
+csharp
+rental.Status = reader.GetBoolean(6);
+
+DL → RentalRepository.cs, nova metoda ispod Delete:
+
+csharp
+public bool UpdateStatus(int idRental, bool status)
+{
+    using (SqlConnection sqlConnection = new SqlConnection(_connectionString))
+    {
+        sqlConnection.Open();
+        SqlCommand command = sqlConnection.CreateCommand();
+        command.CommandText = "UPDATE Rentals SET Status=@Status WHERE IdRental=@IdRental";
+        command.Parameters.AddWithValue("@Status", status);
+        command.Parameters.AddWithValue("@IdRental", idRental);
+        return command.ExecuteNonQuery() > 0;
+    }
+}
+
+BL → RentalService.cs, ispod DeleteRental:
+
+csharp
+public bool UpdateStatus(int idRental, bool status)
+{
+    return _rentalRepository.UpdateStatus(idRental, status);
+}
+
+WEB → RentHub.razor, <th>Status</th> ide iznad <th>Obrisi</th>, a ovo iznad <td> sa dugmetom Obrisi:
+
+razor
+<td>
+    @(rental.Status ? "Završeno" : "U toku")
+    <button class="btn btn-sm btn-primary" @onclick="() => ChangeStatus(rental)">Promeni</button>
+</td>
+
+U @code, ispod metode DeleteRental:
+
+csharp
+private void ChangeStatus(Rental rental)
+{
+    RentalService.UpdateStatus(rental.IdRental, !rental.Status);
+    OnInitialized();
+}
+4. Kolona koja sme biti NULL
+
+Traži se: Napomena koja ne mora da se popuni.
+
+BAZA → New Query (tek posle zadatka 3, da bi bila na mestu 7):
+
+sql
+ALTER TABLE Rentals ADD Note NVARCHAR(100) NULL;
+
+DL → Rental.cs:
+
+csharp
+public string? Note { get; set; }
+
+DL → RentalRepository.cs, u GetAll, ispod reda za Status:
+
+csharp
+rental.Note = reader.IsDBNull(7) ? null : reader.GetString(7);
+
+DL → RentalRepository.cs, u Insert zameni CommandText i dodaj parametar ispod ostalih:
+
+csharp
+command.CommandText = "INSERT INTO Rentals (Customer, CarModel, StartDate, Days, PricePerDay, Note) VALUES(@Customer, @CarModel, @StartDate, @Days, @PricePerDay, @Note)";
+command.Parameters.AddWithValue("@Note", (object?)rental.Note ?? DBNull.Value);
+
+WEB → RentHub.razor, <th>Napomena</th> iznad <th>Status</th>, i na isto mesto u redu:
+
+razor
+<td>@rental.Note</td>
+
+WEB → Add.razor, iznad <div> sa dugmetom Dodaj:
+
+razor
+<div class="col-md-3">
+    <input class="form-control" placeholder="Napomena" @bind="rental.Note" />
+</div>
+
+BL: ništa.
+
+5. Sitnice
+
+Traži se: Tabela na početnoj strani, datum dd.MM.yyyy., „besplatno“ za cenu 0 i ukupan broj.
+
+Sve je WEB:
+
+Obriši Home.razor
+RentHub.razor, prvi red: @page "/"
+RentHub.razor, zameni redove za datum i cenu:
+razor
+<td>@rental.StartDate.ToString("dd.MM.yyyy.")</td>
+<td>@(rental.PricePerDay == 0 ? "besplatno" : $"{rental.PricePerDay:N0} din")</td>
+RentHub.razor, ispod </table>:
+razor
+<p>Ukupno: @rentals.Count</p>
+Add.razor: NavigateTo("/renthub") → NavigateTo("/")
+NavMenu.razor: obriši stavku sa href="renthub"
+
+BL i DL: ništa.
+
+Kako da znaš gde šta ide
+Pominje SQL ili kolonu → DL
+Pominje pravilo, uslov ili filter → BL
+Pominje prikaz, dugme ili formu → WEB
