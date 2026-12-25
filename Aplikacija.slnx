@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/Solution Items/">
     <File Path="baza.txt" />
+    <File Path="C:/Users/WIN10/Desktop/testing.txt" />
   </Folder>
   <Project Path="Aplikacija/Aplikacija.csproj" />
   <Project Path="BL/BL.csproj" />
